@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Raspberry Pi BLE Vezérlő</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            text-align: center;
+            padding: 20px;
+            margin: 0;
+        }
+        h2 { margin-bottom: 10px; }
+        #allapot { color: #aaaaaa; margin-bottom: 25px; font-size: 16px; }
+        button {
+            display: block;
+            width: 90%;
+            max-width: 320px;
+            margin: 12px auto;
+            padding: 18px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.7; }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+        .csatlakozas { background-color: #007bff; color: white; margin-bottom: 30px; }
+        .be { background-color: #28a745; color: white; }
+        .villog { background-color: #ffc107; color: black; }
+        .halvany { background-color: #17a2b8; color: white; }
+        .lampa { background-color: #fd7e14; color: white; }
+        .ki { background-color: #dc3545; color: white; margin-top: 25px; }
+    </style>
+</head>
+<body>
+
+    <h2>Pi Jelzőlámpa Vezérlő</h2>
+    <div id="allapot">Állapot: Nincs csatlakoztatva</div>
+
+    <button class="csatlakozas" id="btnConnect" onclick="csatlakozas()">Bluetooth Csatlakozás</button>
+
+    <button class="be" onclick="parancsKuldes('1')" disabled>1. Bekapcsolás</button>
+    <button class="villog" onclick="parancsKuldes('2')" disabled>2. Villogás</button>
+    <button class="halvany" onclick="parancsKuldes('3')" disabled>3. Halványítás</button>
+    <button class="lampa" onclick="parancsKuldes('4')" disabled>4. Jelzőlámpa ciklus</button>
+    <button class="ki" onclick="parancsKuldes('0')" disabled>Kikapcsolás</button>
+
+    <script>
+        const SERVICE_UUID = '12341000-1234-1234-1234-123456789abc';
+        const CHAR_UUID = '12341001-1234-1234-1234-123456789abc';
+        
+        let bleKarakterisztika = null;
+        let bleEszkoz = null;
+
+        async function csatlakozas() {
+            try {
+                document.getElementById('allapot').innerText = 'Keresés...';
+                
+                // Eszköz keresése név és szolgáltatás alapján
+                bleEszkoz = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'Pi_LED_Vezerlo' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                bleEszkoz.addEventListener('gattserverdisconnected', lecsatlakozva);
+
+                document.getElementById('allapot').innerText = 'Csatlakozás a szerverhez...';
+                const server = await bleEszkoz.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                bleKarakterisztika = await service.getCharacteristic(CHAR_UUID);
+
+                document.getElementById('allapot').innerText = 'Csatlakozva: ' + bleEszkoz.name;
+                gombokEngedelyezese(true);
+
+            } catch (hiba) {
+                console.error(hiba);
+                document.getElementById('allapot').innerText = 'Hiba: ' + hiba.message;
+            }
+        }
+
+        async function parancsKuldes(kod) {
+            if (!bleKarakterisztika) return;
+            try {
+                // Szöveg átalakítása bájtokká (UTF-8)
+                const encoder = new TextEncoder();
+                await bleKarakterisztika.writeValue(encoder.encode(kod));
+                document.getElementById('allapot').innerText = 'Elküldött parancs: ' + kod;
+            } catch (hiba) {
+                console.error(hiba);
+                document.getElementById('allapot').innerText = 'Küldési hiba: ' + hiba.message;
+            }
+        }
+
+        function lecsatlakozva() {
+            document.getElementById('allapot').innerText = 'Kapcsolat megszakadt!';
+            gombokEngedelyezese(false);
+        }
+
+        function gombokEngedelyezese(allapot) {
+            const gombok = document.querySelectorAll('button:not(#btnConnect)');
+            gombok.forEach(gomb => gomb.disabled = !allapot);
+        }
+    </script>
+
+</body>
+</html>
+
